@@ -1,0 +1,105 @@
+<!-- 思维链正文提取 · 悬浮设置面板的内容片段（由 index.js fetch 注入 #rxe_panel_body） -->
+<div class="rxe-content">
+    <section class="rxe-card rxe-card-main">
+        <div class="rxe-card-head">
+            <span class="rxe-card-icon fa-solid fa-sliders"></span>
+            <span class="rxe-card-title">主设置</span>
+            <span class="rxe-card-note">开关与手动执行</span>
+        </div>
+        <div class="rxe-card-content">
+            <label class="rxe-switch">
+                <input id="rxe_body_extract" type="checkbox">
+                <span class="rxe-switch-name">正文提取</span>
+                <span class="rxe-hint">搬回推理块里的正文</span>
+            </label>
+            <label class="rxe-switch">
+                <input id="rxe_cot_extract" type="checkbox">
+                <span class="rxe-switch-name">思维链提取</span>
+                <span class="rxe-hint">保留思维链并补全思考标签</span>
+            </label>
+            <label class="rxe-switch">
+                <input id="rxe_cot_prepend" type="checkbox">
+                <span class="rxe-switch-name">纯思维链前置</span>
+                <span class="rxe-hint">无正文标签时整段前置到正文</span>
+            </label>
+            <label class="rxe-switch">
+                <input id="rxe_clear_reasoning" type="checkbox">
+                <span class="rxe-switch-name">清除推理块</span>
+                <span class="rxe-hint">提取后清空推理块</span>
+            </label>
+
+
+            <div id="rxe_apply_latest" class="menu_button rxe-apply">对最近一条消息执行一次提取</div>
+        </div>
+    </section>
+
+    <section class="rxe-card rxe-card-body">
+        <div class="rxe-card-head">
+            <span class="rxe-card-icon fa-solid fa-tag"></span>
+            <span class="rxe-card-title">正文标签</span>
+            <span class="rxe-card-note">一套预设一套配置</span>
+        </div>
+        <div class="rxe-card-content">
+            <div class="rxe-profiles">
+                <span class="rxe-profiles-label">配置</span>
+                <select id="rxe_body_profile" class="text_pole rxe-profile-select" title="切换正文标签配置"></select>
+                <div id="rxe_body_profile_new" class="menu_button rxe-profile-btn" title="复制当前配置新建一组">+ 新建</div>
+                <div id="rxe_body_profile_rename" class="menu_button rxe-profile-btn">重命名</div>
+                <div id="rxe_body_profile_delete" class="menu_button rxe-profile-btn rxe-profile-del">删除</div>
+            </div>
+            <div id="rxe_body_tags" class="rxe-list"></div>
+            <div id="rxe_add_body_tag" class="menu_button rxe-add">+ 添加正文标签</div>
+        </div>
+    </section>
+
+    <section class="rxe-card rxe-card-think">
+        <div class="rxe-card-head">
+            <span class="rxe-card-icon fa-solid fa-lightbulb"></span>
+            <span class="rxe-card-title">思考标签</span>
+            <span class="rxe-card-note">一套预设一套配置</span>
+        </div>
+        <div class="rxe-card-content">
+            <div class="rxe-profiles">
+                <span class="rxe-profiles-label">配置</span>
+                <select id="rxe_thinking_profile" class="text_pole rxe-profile-select" title="切换思考标签配置"></select>
+                <div id="rxe_thinking_profile_new" class="menu_button rxe-profile-btn" title="复制当前配置新建一组">+ 新建</div>
+                <div id="rxe_thinking_profile_rename" class="menu_button rxe-profile-btn">重命名</div>
+                <div id="rxe_thinking_profile_delete" class="menu_button rxe-profile-btn rxe-profile-del">删除</div>
+            </div>
+            <div id="rxe_thinking_tags" class="rxe-list"></div>
+            <div id="rxe_add_thinking_tag" class="menu_button rxe-add">+ 添加思考标签</div>
+
+            <div class="rxe-modes">
+                <div class="rxe-modes-title">思考标签补全设置<span class="rxe-modes-note">跟随所选配置</span></div>
+
+                <div class="rxe-mode">
+                    <span class="rxe-mode-title">开头</span>
+                    <label class="rxe-inline">
+                        <input type="radio" name="rxe_open_mode" value="start" checked>
+                        <span>思维链最前面</span>
+                    </label>
+                    <label class="rxe-inline">
+                        <input type="radio" name="rxe_open_mode" value="phrase">
+                        <span>特定短语前面</span>
+                    </label>
+                    <input id="rxe_open_phrase" type="text" class="text_pole" placeholder="特定短语">
+                    <span class="rxe-hint">未命中则回退</span>
+                </div>
+
+                <div class="rxe-mode">
+                    <span class="rxe-mode-title">结尾</span>
+                    <label class="rxe-inline">
+                        <input type="radio" name="rxe_close_mode" value="bodyTag" checked>
+                        <span>正文标签前面</span>
+                    </label>
+                    <label class="rxe-inline">
+                        <input type="radio" name="rxe_close_mode" value="phrase">
+                        <span>特定短语后面</span>
+                    </label>
+                    <input id="rxe_close_phrase" type="text" class="text_pole" placeholder="特定短语">
+                    <span class="rxe-hint">未命中则回退</span>
+                </div>
+            </div>
+        </div>
+    </section>
+</div>

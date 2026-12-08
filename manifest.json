@@ -1,0 +1,12 @@
+{
+    "display_name": "思维链正文提取",
+    "loading_order": 90,
+    "requires": [],
+    "optional": [],
+    "js": "index.js",
+    "css": "style.css",
+    "author": "翎桜link",
+    "version": "0.1.0",
+    "homePage": "",
+    "auto_update": false
+}
