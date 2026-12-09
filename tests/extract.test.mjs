@@ -12,6 +12,8 @@ import {
     hashText,
     shouldSkipExtract,
     stripLeadingCot,
+    isLineStart,
+    hasCompleteTagBlock,
 } from '../extract.js';
 
 /** 构造一份“正文标签 + 思维链标签都开启”的常用配置 */
@@ -394,7 +396,8 @@ describe('branch: already-tagged', () => {
         assert.equal(r.mes, mes, '正文必须原样不动');
     });
 
-    it('原正文只含 </thinking> 时也判定为 already-tagged', () => {
+    it('原正文只有行内的 </thinking> 时不算已标记（按缺块前置）', () => {
+        // 行内标签只可能是顺口提到，不构成结构；开标签在行首才算完整块
         const mes = '正文</thinking>';
         const r = extractFromReasoning({
             mes,
@@ -402,9 +405,8 @@ describe('branch: already-tagged', () => {
             config: config({ cotPrepend: true }),
         });
 
-        assert.equal(r.branch, 'already-tagged');
-        assert.equal(r.changed, false);
-        assert.equal(r.mes, mes);
+        assert.equal(r.branch, 'cot-only-prepend');
+        assert.ok(r.mes.startsWith('<thinking>'));
     });
 });
 
@@ -1205,5 +1207,66 @@ describe('补全设置跟随思考标签配置组', () => {
     it('带补全设置的配置仍然幂等', () => {
         const once = normalizeConfig(two);
         assert.deepEqual(normalizeConfig(once), once);
+    });
+});
+
+describe('标签只认行首', () => {
+    const cfg = {
+        ...DEFAULT_CONFIG,
+        bodyExtract: true,
+        cotExtract: true,
+        bodyProfiles: [{
+            id: 'b',
+            name: '默认',
+            tags: [
+                { id: 't1', tag: '<time_point>', remove: false, enabled: true },
+                { id: 't2', tag: '<main_Story>', remove: false, enabled: true },
+            ],
+        }],
+        bodyProfileId: 'b',
+    };
+
+    it('行内提到的正文标签不触发提取', () => {
+        const reasoning = '按照当前时间，<time_point>应更新为 11:30，然后继续写下去。';
+        const r = extractFromReasoning({ mes: '原正文', reasoning, config: cfg });
+
+        assert.equal(r.matchedTag, null);
+        assert.equal(r.changed, false);
+        assert.equal(r.branch, 'no-body-tag');
+    });
+
+    it('行首的正文标签照常匹配（含缩进与制表符）', () => {
+        const reasoning = '思考…\n<time_point>\n11:30\n</time_point>\n正文在下面';
+        const r = extractFromReasoning({ mes: '', reasoning, config: cfg });
+        assert.equal(r.matchedTag, '<time_point>');
+
+        const indented = extractFromReasoning({ mes: '', reasoning: '思考…\n\t  <time_point>\n11:30', config: cfg });
+        assert.equal(indented.matchedTag, '<time_point>');
+    });
+
+    it('行内出现一次、行首出现一次时，取行首那次', () => {
+        const reasoning = '先确认 <main_Story> 这个标签…\n后续闲聊\n<main_Story>\n真正的正文';
+        const r = extractFromReasoning({ mes: '', reasoning, config: cfg });
+
+        assert.equal(r.matchedTag, '<main_Story>');
+        assert.equal(r.body, '<main_Story>\n真正的正文');
+    });
+
+    it('思考标签只在行内被提到时仍然补全', () => {
+        const out = wrapCot('分析：按预设，<thinking> 标签应该放最前面', normalizeConfig({}));
+        assert.ok(out.startsWith('<thinking>\n'), '行内 <thinking> 不该被当成已有标签');
+        assert.ok(out.endsWith('</thinking>'));
+    });
+
+    it('思考标签在行首才算已有块', () => {
+        assert.equal(hasCompleteTagBlock('<thinking>\n思考\n</thinking>', { open: '<thinking>', close: '</thinking>' }), true);
+        assert.equal(hasCompleteTagBlock('这里提到 <thinking> 一下</thinking>', { open: '<thinking>', close: '</thinking>' }), false);
+    });
+
+    it('isLineStart 只放过空白', () => {
+        const text = 'abc\n  <t>';
+        assert.equal(isLineStart(text, text.indexOf('<t>')), true);
+        assert.equal(isLineStart('abc<t>', 3), false);
+        assert.equal(isLineStart('<t>', 0), true);
     });
 });

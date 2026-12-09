@@ -193,7 +193,58 @@ export function shouldSkipExtract(marker, { reasoning = '', mes = '' } = {}) {
 }
 
 /**
- * 找出推理块里最早出现的正文标签。多个标签同时命中时取位置最靠前的；同位置取更长的。
+ * 标签是否位于行首（前面只允许空格、制表符、回车）。
+ * 思考过程里为了确认而提到的标签（如“…<time_point>应更新为 11:30…”）不算结构化输出。
+ * @param {string} text
+ * @param {number} index 标签起始位置
+ * @returns {boolean}
+ */
+export function isLineStart(text, index) {
+    for (let i = index - 1; i >= 0; i--) {
+        const char = text[i];
+        if (char === ' ' || char === '\t' || char === '\r') continue;
+        return char === '\n';
+    }
+
+    return true;
+}
+
+/**
+ * 找出从 from 起第一个位于行首的标签。
+ * @param {string} text
+ * @param {string} tag
+ * @param {number} [from]
+ * @returns {number} 命中位置，没命中返回 -1
+ */
+export function findTagAtLineStart(text, tag, from = 0) {
+    if (!tag) return -1;
+
+    let index = text.indexOf(tag, from);
+    while (index !== -1) {
+        if (isLineStart(text, index)) return index;
+        index = text.indexOf(tag, index + 1);
+    }
+
+    return -1;
+}
+
+/**
+ * 文本里是否存在一整套标签（开标签在行首，闭合标签在其后）。
+ * @param {string} text
+ * @param {{open: string, close: string} | null} tag
+ * @returns {boolean}
+ */
+export function hasCompleteTagBlock(text, tag) {
+    if (!tag?.open || !tag?.close) return false;
+
+    const openIndex = findTagAtLineStart(text, tag.open);
+    if (openIndex < 0) return false;
+
+    return text.indexOf(tag.close, openIndex + tag.open.length) > openIndex;
+}
+
+/**
+ * 找出推理块里最早出现的正文标签（只认行首出现的）。多个标签同时命中取位置最靠前的；同位置取更长的。
  * @param {string} reasoning
  * @param {Array<{tag: string, enabled: boolean, remove: boolean}>} bodyTags
  * @returns {{tag: string, index: number, remove: boolean} | null}
@@ -206,7 +257,7 @@ export function findBodyTag(reasoning, bodyTags) {
         const tag = String(entry.tag ?? '');
         if (!tag) continue;
 
-        const index = reasoning.indexOf(tag);
+        const index = findTagAtLineStart(reasoning, tag);
         if (index === -1) continue;
 
         if (!best || index < best.index || (index === best.index && tag.length > best.tag.length)) {
@@ -237,9 +288,13 @@ export function wrapCot(cotText, config) {
     const tag = getActiveThinkingTag(config);
     if (!tag) return cotText;
 
-    // 推理块里已经带了思考标签（模型没被过滤时）就不再补，只补缺失的那一侧
-    const openAt = cotText.indexOf(tag.open);
-    const closeAt = cotText.lastIndexOf(tag.close);
+    // 推理块里已经带了思考标签（模型没被过滤时）就不再补，只补缺失的那一侧；
+    // 开标签同样只认行首，避免把正文里顺口提到的 <thinking> 当成结构化标签
+    const openAt = findTagAtLineStart(cotText, tag.open);
+    const closeAt = openAt >= 0
+        ? cotText.indexOf(tag.close, openAt + tag.open.length)
+        : cotText.indexOf(tag.close);
+
     if (openAt >= 0 && closeAt > openAt) return cotText;
     if (openAt >= 0) return `${cotText}\n${tag.close}`;
     if (closeAt >= 0) return `${tag.open}\n${cotText}`;
@@ -397,9 +452,8 @@ export function extractFromReasoning({ mes = '', reasoning = '', config } = {}) 
             result.branch = 'unchanged';
         }
     } else if (cotBlock) {
-        const activeTag = getActiveThinkingTag(cfg);
-        const alreadyTagged = originalMes.includes(activeTag?.open ?? '\u0000')
-            || originalMes.includes(activeTag?.close ?? '\u0000');
+        // 正文里已经有一整套思考标签就不再前置；行内随口提到的不算
+        const alreadyTagged = hasCompleteTagBlock(originalMes, getActiveThinkingTag(cfg));
 
         if (alreadyTagged) {
             result.branch = 'already-tagged';
