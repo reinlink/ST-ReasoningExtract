@@ -22,6 +22,8 @@ const SETTINGS_TEMPLATE = './settings.html';
 const VIEWPORT_EDGE = 8;
 const PANEL_GAP = 8;
 const PANEL_MAX_WIDTH = 380;
+/** 窄到这个宽度就当手机，面板改贴底抽屉 */
+const MOBILE_BREAKPOINT = 600;
 
 /** 事件名字面量：eventTypes 常量缺失时的回退 */
 const EVENT_FALLBACK = {
@@ -442,6 +444,11 @@ function ensureFabRoot() {
     root = document.createElement('div');
     root.id = FAB_ROOT_ID;
     root.className = 'rxe-fab-root';
+    // 量安全区用的探针（iOS 底部横条），没有它 safeAreaBottom() 恒为 0
+    const probe = document.createElement('div');
+    probe.id = 'rxe_safe_area_probe';
+    probe.className = 'rxe-safe-probe';
+    root.appendChild(probe);
     document.body.appendChild(root);
     return root;
 }
@@ -491,20 +498,36 @@ function clampFab(x, y, fab) {
     };
 }
 
+/**
+ * 视口坐标 → 包含块坐标的偏移量。
+ * 酒馆移动端会给 <html> 加 transform，fixed 子元素的包含块因此变成高度可能为 0 的 html 盒，
+ * 这时 right/bottom 会把元素推到屏幕外；根节点自己也是 inset:0，量它的位置就得到偏移。
+ */
+function containingOrigin() {
+    const root = document.getElementById(FAB_ROOT_ID);
+    if (!root) return { x: 0, y: 0 };
+    const rect = root.getBoundingClientRect();
+    return { x: rect.left, y: rect.top };
+}
+
 /** 改用 left/top 定位后就与样式里的 right/bottom 脱钩，必须显式清掉后者 */
-function moveFabTo(fab, x, y) {
-    const pos = clampFab(x, y, fab);
-    fab.style.left = pos.x + 'px';
-    fab.style.top = pos.y + 'px';
+function moveFabTo(fab, viewX, viewY) {
+    const pos = clampFab(viewX, viewY, fab);
+    const origin = containingOrigin();
+    fab.style.left = (pos.x - origin.x) + 'px';
+    fab.style.top = (pos.y - origin.y) + 'px';
     fab.style.right = 'auto';
     fab.style.bottom = 'auto';
     return pos;
 }
 
-/** 没有记录位置时保留样式里的默认右下角 */
+/** 没有记录位置就用「视口右下角」作为默认位置（不依赖 CSS 的 right/bottom） */
 function applyFabPosition(fab, pos) {
-    if (!pos) return;
-    moveFabTo(fab, pos.x, pos.y);
+    const viewW = globalThis.innerWidth || 0;
+    const viewH = globalThis.innerHeight || 0;
+    const size = fab?.offsetWidth || 44;
+    const target = pos ?? { x: viewW - size - 18, y: viewH - size - 96 };
+    moveFabTo(fab, target.x, target.y);
 }
 
 function persistFabPos(fab) {
@@ -605,38 +628,56 @@ function bindFabDrag(fab) {
     }));
 }
 
-/** 面板贴着球摆：优先正上方（bottom 锚定），上方不够就放下方（top 锚定） */
+/** 安全区（刘海屏底部），不支持时按 0 算 */
+function safeAreaBottom() {
+    const probe = document.getElementById('rxe_safe_area_probe');
+    if (!probe) return 0;
+    return Number.parseFloat(getComputedStyle(probe).paddingBottom) || 0;
+}
+
+/**
+ * 面板定位：全部换算成视口坐标后再减包含块偏移，绝不使用 bottom/right
+ * （酒馆移动端给 html 加 transform 后，包含块高度可能是 0）。
+ * 窄屏当贴底抽屉，宽屏贴着球摆放。
+ */
 function positionPanel(panel, fab) {
     const viewW = globalThis.innerWidth || 0;
     const viewH = globalThis.innerHeight || 0;
     if (!viewW || !viewH) return;
 
-    const rect = fab.getBoundingClientRect();
-    const width = Math.min(Math.round(viewW * 0.92), PANEL_MAX_WIDTH);
-    panel.style.width = width + 'px';
+    const origin = containingOrigin();
+    const narrow = viewW <= MOBILE_BREAKPOINT;
+    const width = narrow ? viewW - VIEWPORT_EDGE * 2 : Math.min(Math.round(viewW * 0.92), PANEL_MAX_WIDTH);
 
+    panel.style.bottom = 'auto';
+    panel.style.right = 'auto';
+    panel.style.width = width + 'px';
+    panel.style.left = Math.round((narrow ? VIEWPORT_EDGE : 0) - origin.x) + 'px';
+
+    if (narrow) {
+        panel.style.maxHeight = Math.round(viewH * 0.72) + 'px';
+        const height = panel.getBoundingClientRect().height;
+        const bottom = Math.max(VIEWPORT_EDGE, 12 + safeAreaBottom());
+        panel.style.top = Math.round(Math.max(VIEWPORT_EDGE, viewH - height - bottom) - origin.y) + 'px';
+        return;
+    }
+
+    const rect = fab.getBoundingClientRect();
     const spaceAbove = rect.top - PANEL_GAP - VIEWPORT_EDGE;
     const spaceBelow = viewH - rect.bottom - PANEL_GAP - VIEWPORT_EDGE;
     const natural = Math.min(viewH * 0.7, panel.scrollHeight || viewH * 0.7);
     const placeAbove = spaceAbove >= Math.min(natural, 260);
 
-    if (placeAbove) {
-        const maxHeight = Math.round(Math.max(160, Math.min(viewH * 0.7, spaceAbove)));
-        panel.style.top = 'auto';
-        panel.style.bottom = Math.round(viewH - rect.top + PANEL_GAP) + 'px';
-        panel.style.maxHeight = maxHeight + 'px';
-    } else {
-        const maxHeight = Math.round(Math.max(160, Math.min(viewH * 0.7, spaceBelow)));
-        const top = Math.min(rect.bottom + PANEL_GAP, viewH - VIEWPORT_EDGE - maxHeight);
-        panel.style.bottom = 'auto';
-        panel.style.top = Math.round(Math.max(VIEWPORT_EDGE, top)) + 'px';
-        panel.style.maxHeight = maxHeight + 'px';
-    }
+    panel.style.maxHeight = Math.round(Math.max(160, Math.min(viewH * 0.7, placeAbove ? spaceAbove : spaceBelow))) + 'px';
+    const height = panel.getBoundingClientRect().height;
 
-    // 左边缘对齐球，再夹进可视区，两侧至少留 VIEWPORT_EDGE
     const left = Math.min(Math.max(VIEWPORT_EDGE, rect.left), Math.max(VIEWPORT_EDGE, viewW - width - VIEWPORT_EDGE));
-    panel.style.left = Math.round(left) + 'px';
-    panel.style.right = 'auto';
+    const top = placeAbove
+        ? Math.max(VIEWPORT_EDGE, rect.top - PANEL_GAP - height)
+        : Math.min(rect.bottom + PANEL_GAP, viewH - VIEWPORT_EDGE - height);
+
+    panel.style.left = Math.round(left - origin.x) + 'px';
+    panel.style.top = Math.round(top - origin.y) + 'px';
 }
 
 /** 开关面板：点击、触摸、键盘都走这里 */
@@ -720,6 +761,11 @@ async function loadPanelContent() {
 
     bindPanel(body);
     renderPanel(getConfig());
+
+    // 内容填进来后高度会变，重新摆一次，别让面板从底部溢出
+    const panel = document.getElementById('rxe_panel');
+    const fab = document.getElementById('rxe_fab');
+    if (panel?.classList.contains('rxe-open') && fab) positionPanel(panel, fab);
 }
 
 function initFloatingUi() {

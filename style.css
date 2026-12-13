@@ -13,6 +13,15 @@
     pointer-events: auto;
 }
 
+/* 只用来读安全区高度，不参与渲染 */
+.rxe-safe-probe {
+    position: absolute;
+    width: 0;
+    height: 0;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    pointer-events: none;
+}
+
 .rxe-fab {
     position: fixed;
     right: 18px;
@@ -357,21 +366,9 @@
     border-radius: 4px;
 }
 
+/* 手机上的实际位置由 index.js 按视口算（窄屏 = 贴底抽屉），这里只改外观 */
 @media (max-width: 600px) {
-    .rxe-fab {
-        right: 10px;
-        bottom: 104px;
-    }
-
-    /* 手机上当抽屉用：横跨屏幕、贴在底部，不再跟着球算位置，
-       免得窄屏 + 视觉视口变化把面板挤到屏幕外 */
     .rxe-panel {
-        left: 8px !important;
-        right: 8px !important;
-        top: auto !important;
-        bottom: calc(12px + env(safe-area-inset-bottom, 0px)) !important;
-        width: auto !important;
-        max-height: 72vh !important;
         border-radius: 14px;
     }
 }
