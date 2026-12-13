@@ -12,8 +12,11 @@ const CLEAR_BUTTON_CLASS = 'rxe-clear-reasoning';
 const ARMED_CLASS = 'rxe-armed';
 /** 二次确认的自动解除时间：够点第二下，也不会一直挂着 */
 const ARMED_TIMEOUT = 3000;
-/** 位移小于这个值算点击，否则算拖动 */
+/** 位移小于这个值算点击，否则算拖动；手指抖动比鼠标大，阈值放宽 */
 const DRAG_THRESHOLD = 5;
+const TOUCH_DRAG_THRESHOLD = 12;
+/** pointerup 已经处理过开关后，紧随其后的那次 click 要忽略多久（毫秒） */
+const TAP_CLICK_GUARD_MS = 700;
 const FAB_ROOT_ID = 'rxe-fab-root';
 const SETTINGS_TEMPLATE = './settings.html';
 const VIEWPORT_EDGE = 8;
@@ -47,6 +50,8 @@ let panelLoading = false;
 let fabDrag = null;
 /** 上一次指针序列是否真的拖动过：拖动松手后浏览器还会补一个 click，得吞掉 */
 let fabDragged = false;
+/** 上一次由 pointerup 完成的开关时间，用来忽略同一手势多出来的 click */
+let lastTapToggleAt = 0;
 
 /* ------------------------------ 通用工具 ------------------------------ */
 
@@ -531,6 +536,7 @@ function bindFabDrag(fab) {
             offsetX: event.clientX - rect.left,
             offsetY: event.clientY - rect.top,
             moved: false,
+            threshold: event.pointerType === 'touch' ? TOUCH_DRAG_THRESHOLD : DRAG_THRESHOLD,
         };
         try {
             fab.setPointerCapture?.(event.pointerId);
@@ -544,7 +550,7 @@ function bindFabDrag(fab) {
 
         const dx = event.clientX - fabDrag.startX;
         const dy = event.clientY - fabDrag.startY;
-        if (!fabDrag.moved && Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
+        if (!fabDrag.moved && Math.hypot(dx, dy) < fabDrag.threshold) return;
 
         if (!fabDrag.moved) {
             fabDrag.moved = true;
@@ -561,9 +567,19 @@ function bindFabDrag(fab) {
 
         const moved = fabDrag.moved;
         fabDrag = null;
-        fabDragged = moved;
         releasePointerCapture(fab, event.pointerId);
-        if (moved) persistFabPos(fab);
+
+        if (moved) {
+            fabDragged = true;
+            persistFabPos(fab);
+            return;
+        }
+
+        // 手指点按时浏览器不一定补发 click（位移、滚动、pointercancel 都可能吞掉它），
+        // 所以没拖动就直接在这里开关面板，并让紧随其后的 click 不再重复触发
+        fabDragged = false;
+        lastTapToggleAt = Date.now();
+        togglePanel();
     }));
 
     fab.addEventListener('pointercancel', guard(event => {
@@ -571,20 +587,21 @@ function bindFabDrag(fab) {
 
         const moved = fabDrag.moved;
         fabDrag = null;
-        fabDragged = moved;
+        // 被系统取消（多半是滚动手势接管）既不算点击也不算拖动，别把下一次点击也吞掉
+        fabDragged = false;
         releasePointerCapture(fab, event.pointerId);
         if (moved) persistFabPos(fab);
     }));
 
-    // 键盘回车也走 click；拖动松手后的那一下 click 必须吞掉，否则一拖就开关面板
+    // 键盘回车/空格没有 pointerup；鼠标的 click 也会走到这里，靠时间窗去重
     fab.addEventListener('click', guard(event => {
         event.stopPropagation();
         if (fabDragged) {
             fabDragged = false;
             return;
         }
-        const panel = document.getElementById('rxe_panel');
-        setPanelOpen(!panel?.classList.contains('rxe-open'));
+        if (Date.now() - lastTapToggleAt < TAP_CLICK_GUARD_MS) return;
+        togglePanel();
     }));
 }
 
@@ -620,6 +637,12 @@ function positionPanel(panel, fab) {
     const left = Math.min(Math.max(VIEWPORT_EDGE, rect.left), Math.max(VIEWPORT_EDGE, viewW - width - VIEWPORT_EDGE));
     panel.style.left = Math.round(left) + 'px';
     panel.style.right = 'auto';
+}
+
+/** 开关面板：点击、触摸、键盘都走这里 */
+function togglePanel() {
+    const panel = document.getElementById('rxe_panel');
+    setPanelOpen(!panel?.classList.contains('rxe-open'));
 }
 
 function setPanelOpen(open) {

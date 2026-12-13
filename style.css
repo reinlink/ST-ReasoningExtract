@@ -360,9 +360,18 @@
 @media (max-width: 600px) {
     .rxe-fab {
         right: 10px;
+        bottom: 104px;
     }
 
+    /* 手机上当抽屉用：横跨屏幕、贴在底部，不再跟着球算位置，
+       免得窄屏 + 视觉视口变化把面板挤到屏幕外 */
     .rxe-panel {
-        max-height: 62vh;
+        left: 8px !important;
+        right: 8px !important;
+        top: auto !important;
+        bottom: calc(12px + env(safe-area-inset-bottom, 0px)) !important;
+        width: auto !important;
+        max-height: 72vh !important;
+        border-radius: 14px;
     }
 }
